@@ -245,3 +245,23 @@ describe('reconnect needed (settings 「확인 필요」)', () => {
     expect(needsReconnect(d2)).toBe(false)
   })
 })
+
+it('a failed cooldown write rolls back the mission and never acknowledges it', async () => {
+  await clearAllData()
+  const storage = new MemoryStorage()
+  const put = IDBObjectStore.prototype.put
+  IDBObjectStore.prototype.put = function (value, key) {
+    if (value?.key === 'cooldownList') throw new DOMException('test quota', 'QuotaExceededError')
+    return put.call(this, value, key)
+  }
+  try {
+    await expect(applyProposals([proposal()], TODAY, true, { storage })).rejects.toThrow()
+  } finally {
+    IDBObjectStore.prototype.put = put
+  }
+  expect(await getTodayMission()).toBeUndefined()
+  expect(decidedKeys({ storage }).has(K1)).toBe(false)
+  await applyProposals([proposal()], TODAY, true, { storage })
+  expect((await getCooldownList()).map(e => e.missionId)).toEqual(['lang-1'])
+  expect(decidedKeys({ storage }).has(K1)).toBe(true)
+})

@@ -97,6 +97,26 @@ export async function setTodayMission(record: TodayMissionRecord): Promise<void>
   notifyBoardData()
 }
 
+// A Hub receipt must never outlive either half of a draw. Request success
+// alone does not guarantee that IndexedDB committed the transaction.
+export async function saveMissionDraw(record: TodayMissionRecord, entries: CooldownEntry[]): Promise<void> {
+  const db = await getDB()
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction('missions', 'readwrite')
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () => reject(transaction.error ?? new Error('미션 저장 실패'))
+    const store = transaction.objectStore('missions')
+    try {
+      store.put(record)
+      store.put({ key: 'cooldownList', entries } satisfies CooldownListRecord)
+    } catch (error) {
+      transaction.abort()
+      reject(error)
+    }
+  })
+  notifyBoardData()
+}
+
 export async function getCooldownList(): Promise<CooldownEntry[]> {
   const record = await tx<CooldownListRecord | undefined>('missions', 'readonly', (s) =>
     s.get('cooldownList'),

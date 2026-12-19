@@ -11,7 +11,7 @@ import { getMission, type Mission } from '../data/missions'
 import { availableMissions, isCoolingDown } from '../hooks/useCooldown'
 import { drawExtraData } from '../lib/draw'
 import {
-  getCooldownList, getJournal, getTodayMission, setCooldownList, setTodayMission,
+  getCooldownList, getJournal, getTodayMission, saveMissionDraw,
   type CooldownEntry, type TodayMissionRecord,
 } from '../db/indexedDB'
 import { rejectLocally, rememberReceipt, stateRefs, type Deps, type Proposal, type RefItem } from './lifehub'
@@ -62,9 +62,8 @@ export function dayRefs(day: DayState): RefItem[] {
 /** Makes `mission` today's mission exactly like the app's own draw (extras, cooldown). */
 export async function chooseMission(mission: Mission, day: DayState): Promise<TodayMissionRecord> {
   const record: TodayMissionRecord = { key: 'todayMission', date: day.today, missionId: mission.id, extraData: drawExtraData(mission) }
-  await setTodayMission(record)
   const at = day.now
-  await setCooldownList([
+  await saveMissionDraw(record, [
     ...day.cooldowns.filter((e) => e.missionId !== mission.id && isCoolingDown(e, at)),
     { missionId: mission.id, drawnAt: at.toISOString() },
   ])
