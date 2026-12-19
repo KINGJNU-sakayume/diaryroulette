@@ -3,6 +3,15 @@
 매일 룰렛이 정해 주는 방식으로 쓰는 일기 앱입니다. 미션을 한 번 뽑으면 그날 하루 동안 바뀌지 않고,
 한 번 나온 미션은 7일 동안 쉬었다가 다시 나옵니다. 모든 기록은 이 기기의 브라우저(IndexedDB)에만 저장됩니다.
 
+## 시작 안내 · Quick start
+
+오늘의 미션을 뽑고 그 조건으로 일기를 써 보세요. 같은 날에는 다시 뽑아도 미션이 유지되며 일기 본문은 기기에 남습니다.
+
+Spin for a writing prompt and write within its constraints. The prompt stays fixed for the day. Journal text stays on your device.
+
+- 관련 파일 · Explore — [`src/integration`](src/integration)
+- 로컬 실행 · Run locally — `npm ci && npm run dev`
+
 ## 미션 카테고리 (49개)
 
 | 카테고리 | 설명 | 미션 |
