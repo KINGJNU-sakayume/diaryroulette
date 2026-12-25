@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { getLocalDateString } from '../hooks/useTodayMission'
 import { validateExportData } from '../utils/importData'
-import { missions, getMission, isSpecialEntry, missionsForMode } from '../data/missions'
+import { missions, getMission, isSpecialEntry, missionsForMode, type Mission } from '../data/missions'
 import { CATEGORIES, CATEGORY_ORDER } from '../data/categories'
 import { availableMissions, cooldownsAfterDraw } from '../hooks/useCooldown'
 import { completionBlocker } from '../lib/completion'
@@ -319,16 +319,17 @@ describe('cooldownsAfterDraw', () => {
 })
 
 describe('두 룰렛의 미션 풀', () => {
-  it('일상 49종, 특별한 날 14종(전용 9 + 함께 5)', () => {
+  it('일상 49종, 특별한 날 10종(전용 8 + 함께 2)', () => {
     expect(missionsForMode('daily')).toHaveLength(49)
-    expect(missionsForMode('special')).toHaveLength(14)
+    expect(missionsForMode('special')).toHaveLength(10)
     const both = missionsForMode('special').filter((m) => m.pools!.includes('daily'))
-    expect(both.map((m) => m.id).sort()).toEqual(['creative-5', 'view-2', 'view-3', 'view-6', 'view-7'])
+    expect(both.map((m) => m.id).sort()).toEqual(['view-2', 'view-7'])
   })
 
-  it('특별한 날 미션에는 규칙 검사·글자 수·타이머 제약이 없다', () => {
+  it('특별한 날 미션에는 덜 쓰게 만드는 제약(낱말 금지·글자 수·타이머)이 없다', () => {
     for (const m of missionsForMode('special')) {
-      expect([m.id, m.check, m.charLimit, m.timerSeconds, m.noDelete, m.blackout]).toEqual([m.id, ...Array(5).fill(undefined)])
+      expect([undefined, 'one-sentence', 'time-prefix']).toContain(m.check)
+      expect([m.id, m.charLimit, m.timerSeconds, m.noDelete, m.blackout]).toEqual([m.id, ...Array(4).fill(undefined)])
     }
   })
 
@@ -353,16 +354,19 @@ describe('두 룰렛의 미션 풀', () => {
 })
 
 describe('completionBlocker — 양식', () => {
-  const lp = getMission('special-1')!
+  const withOptional: Mission = {
+    ...getMission('form-1')!,
+    prompts: [{ label: '제목', short: true }, { label: '하나' }, { label: '둘' }, { label: '덧붙임', optional: true }],
+  }
   const state = (answers: string[]) => ({ text: '', answers, canvasEmpty: true })
 
   it('선택 칸은 비어 있어도 완료할 수 있다', () => {
-    expect(completionBlocker(lp, state(['제목', '겉', '속', '']))).toBeNull()
+    expect(completionBlocker(withOptional, state(['제목', '겉', '속', '']))).toBeNull()
   })
 
   it('필수 칸이 비면 필수 칸만 세어 알려 준다', () => {
-    expect(completionBlocker(lp, state(['제목', ' ', '', '']))).toContain('2개')
-    expect(completionBlocker(lp, state(['', '', '', '히든']))).toContain('3개')
+    expect(completionBlocker(withOptional, state(['제목', ' ', '', '']))).toContain('2개')
+    expect(completionBlocker(withOptional, state(['', '', '', '히든']))).toContain('3개')
   })
 
   it('기존 양식은 모든 칸이 필수다', () => {

@@ -21,6 +21,8 @@ export type CheckId =
   | 'dialogue-only'
   | 'sentence-prefix'
   | 'third-person'
+  | 'one-sentence'
+  | 'time-prefix'
 
 /** 미션을 뽑을 때 함께 추첨하는 값 */
 export type DrawKind = 'bannedVowel' | 'allowedVowel' | 'inspirationCard' | 'specialTouch'
@@ -198,7 +200,6 @@ export const missions: Mission[] = [
   {
     id: 'view-6',
     category: 'view',
-    pools: ['daily', 'special'],
     title: '외계인에게 보내는 보고서',
     description: '지구를 전혀 모르는 외계인에게 오늘 하루를 설명하세요. 당연한 것도 하나하나 풀어서.',
     editorType: 'text',
@@ -377,7 +378,6 @@ export const missions: Mission[] = [
   {
     id: 'creative-5',
     category: 'creative',
-    pools: ['daily', 'special'],
     title: '나를 주인공으로 한 신화',
     description: '나를 주인공으로 한 짧은 신화를 지어 보세요. 오늘 있었던 일을 신화 속 사건처럼.',
     editorType: 'text',
@@ -443,7 +443,6 @@ export const missions: Mission[] = [
   {
     id: 'view-3',
     category: 'form',
-    pools: ['daily', 'special'],
     title: '뉴스 기사 일기',
     description: '오늘 하루를 신문 기사처럼 써 보세요. 제목부터 인터뷰까지.',
     editorType: 'prompts',
@@ -561,106 +560,86 @@ export const missions: Mission[] = [
   },
 
   // ── 특별한 날 ─────────────────────────────────────────────────────────────
-  // 하루를 거의 다 담을 넓은 칸이 있고, 말하는 방식이 달라지는 양식만 둔다.
+  // 역할이나 비유 없이 끝까지 '나'로 쓴다. 제약은 걸되, 덜 쓰게 하지 않고 더 쓰게 하는 것만 둔다.
   {
     id: 'special-1',
-    category: 'form',
+    category: 'creative',
     pools: ['special'],
-    title: '오늘의 LP판',
-    description:
-      '오늘을 음반 한 장으로 남겨요. A면에는 겉으로 일어난 일을, B면에는 그동안 속에서 흐르던 이야기를 담아 보세요.',
-    editorType: 'prompts',
-    prompts: [
-      { label: '앨범 제목', placeholder: '비 오는 날의 첫 기차', short: true },
-      { label: 'Side A · 겉으로 흐른 이야기', placeholder: '1번 트랙 〈새벽 알람〉 다섯 시에 눈을 떠서…' },
-      { label: 'Side B · 속으로 흐른 이야기', placeholder: '1번 트랙 〈새벽 알람〉 사실은 한숨도 못 잤다…' },
-      { label: '히든 트랙', placeholder: '아직 아무에게도 말하지 않은 한 가지', short: true, optional: true },
-    ],
+    title: '시로 쓰기',
+    description: '오늘을 시로 써 보세요. 설명하는 대신 본 것과 들은 것, 떠오른 마음을 한 행씩 놓아 갑니다.',
+    editorType: 'text',
+    rules: ['한 행에 장면이나 마음 하나씩', '숨을 고르고 싶은 곳에서 행을 바꾸거나 한 줄 비우기', '운율은 맞추지 않아도 되고, 길이도 자유예요'],
+    placeholder: '역에 너무 일찍 도착했다\n자판기 불빛만 먼저 깨어 있었다',
   },
   {
     id: 'special-2',
-    category: 'creative',
+    category: 'lang',
     pools: ['special'],
-    title: '하루 박물관 오디오 가이드',
-    description: '오늘이 박물관이 됐어요. 장면마다 전시실을 하나씩 내주고, 관람객을 안내하는 목소리로 들려주세요.',
-    editorType: 'prompts',
-    prompts: [
-      { label: '특별전 이름', placeholder: '〈마지막 출근〉 전', short: true },
-      { label: '제1전시실', placeholder: '지금 보시는 것은 아침 일곱 시의 현관입니다. 왼쪽을 보시면…' },
-      { label: '제2전시실', placeholder: '조금 더 안쪽으로 들어오세요. 이 방에서는 소리에 귀를 기울여 주세요…' },
-      { label: '제3전시실', placeholder: '마지막 방입니다. 여기서는 잠시 멈춰 서도 좋습니다…' },
-      { label: '출구에서 들고 나온 것', placeholder: '오늘에서 하나만 가져간다면', short: true, optional: true },
-    ],
+    title: '한 문장으로',
+    description: '하루 전체를 한 문장으로 써 보세요. 끝날 것 같으면 “그리고”, “그런데”로 다시 이어 갑니다.',
+    editorType: 'text',
+    check: 'one-sentence',
+    rules: ['마침표·물음표·느낌표는 맨 끝에 한 번만', '쉼표와 줄바꿈은 자유, 길이도 자유예요'],
+    placeholder: '알람보다 먼저 눈을 떴고, 창밖은 아직 어두웠는데…',
   },
   {
     id: 'special-3',
     category: 'view',
     pools: ['special'],
-    title: '세 목격자의 증언',
-    description:
-      '오늘의 나를 지켜본 셋이 차례로 증언해요. 신발, 옆자리 사람, 창밖의 달, 누구든 좋아요. 앞사람이 멈춘 곳에서 다음 사람이 이어 말합니다.',
+    title: '그 일만 빼고',
+    description: '오늘 가장 큰 일은 빼고 나머지를 전부 써 보세요. 그 일은 마지막 한 줄에만 적습니다.',
     editorType: 'prompts',
     prompts: [
-      { label: '첫 번째 목격자 · 하루의 앞부분', placeholder: '저는 현관의 운동화입니다. 그날 아침 그 사람은…' },
-      { label: '두 번째 목격자 · 하루의 한가운데', placeholder: '저는 옆자리에 앉았던 친구입니다. 제가 봤을 때는 이미…' },
-      { label: '세 번째 목격자 · 하루의 끝', placeholder: '저는 그 방의 스탠드입니다. 불이 꺼지기 전까지…' },
-      { label: '당사자의 한마디', placeholder: '증언을 다 들은 내가 덧붙이거나 바로잡을 말', optional: true },
+      { label: '그 일을 뺀 오늘의 전부', placeholder: '그 일의 앞과 뒤, 옆에 있던 것들. 날씨, 옷, 먹은 것, 오간 말…' },
+      { label: '그 일', placeholder: '한 줄로만', short: true },
     ],
   },
   {
     id: 'special-4',
-    category: 'form',
+    category: 'time',
     pools: ['special'],
-    title: '오늘이라는 책',
-    description: '오늘이 책 한 권으로 나왔어요. 차례로 하루 전체를 훑고, 그중 한 장은 본문까지 써 보세요.',
-    editorType: 'prompts',
-    prompts: [
-      { label: '책 제목', placeholder: '우리는 너무 일찍 도착했다', short: true },
-      { label: '차례', placeholder: '1장 아무도 없는 역\n2장 길을 잘못 든 덕분에\n3장 …' },
-      { label: '펼친 한 장', placeholder: '차례에서 가장 오래 남을 장을 골라 본문을 써 보세요' },
-      { label: '작가의 말', placeholder: '이 책을 쓰게 된 이유, 고마운 사람들', optional: true },
-    ],
+    title: '시각으로만',
+    description: '모든 문단을 시각으로 시작해 하루를 차례대로 적어 보세요. 별일 없던 시각도 그대로 남깁니다.',
+    editorType: 'text',
+    check: 'time-prefix',
+    rules: ['문단마다 07:40이나 오전 7시처럼 시각으로 시작하기', '정확하지 않아도 괜찮아요'],
+    placeholder: '07:40 역에 도착했다. 아직 아무도 없었다.',
   },
   {
     id: 'special-5',
-    category: 'creative',
+    category: 'form',
     pools: ['special'],
-    title: '오늘을 다시 살 사람에게',
-    description: '누군가 내일 눈을 뜨면 나의 오늘을 똑같이 살게 됩니다. 그 사람이 헤매지 않도록 안내서를 남겨 주세요.',
+    title: '사실 먼저, 마음은 나중에',
+    description: '첫 칸에는 감정 없이 있었던 일만, 둘째 칸에는 그때의 마음만 써 보세요.',
     editorType: 'prompts',
     prompts: [
-      { label: '눈뜨기 전에 알아 둘 것', placeholder: '양말은 두꺼운 걸로 신으세요', short: true },
-      { label: '시간대별 안내', placeholder: '오전 9시, 전화가 한 통 올 거예요. 놀라지 말고 끝까지 들으세요…' },
-      { label: '그냥 지나치면 안 되는 순간', placeholder: '다리를 건널 때 꼭 뒤를 돌아보세요…' },
-      { label: '피할 수 없는 일', placeholder: '미리 알아도 바꿀 수 없지만, 마음의 준비는 할 수 있는 일', optional: true },
+      { label: '있었던 일', placeholder: '좋았다, 슬펐다 같은 말은 잠시 미뤄 두고 일어난 순서대로' },
+      { label: '그때의 마음', placeholder: '위에 적은 일을 다시 지나가며, 그때마다 들었던 마음' },
     ],
   },
   {
     id: 'special-6',
-    category: 'form',
+    category: 'time',
     pools: ['special'],
-    title: '선장의 항해 일지',
-    description: '오늘 하루를 항해한 선장이 되어 일지를 남겨요. 시각을 적고 있었던 일을 짧게 끊어 기록하면 그럴듯해집니다.',
+    title: '가장 긴 10분',
+    description: '하루는 짧게 훑고, 그중 10분만 골라 1분도 건너뛰지 말고 자세히 써 보세요.',
     editorType: 'prompts',
     prompts: [
-      { label: '배 이름과 목적지', placeholder: '느림보호, 할머니 댁으로', short: true },
-      { label: '항해 기록', placeholder: '07시 40분, 출항.\n09시 10분, 예상보다 큰 파도를 만남…' },
-      { label: '선장만 아는 바다 사정', placeholder: '선원들에게는 말하지 않았지만, 그때 내 마음의 파도는…' },
-      { label: '닻을 내린 곳', placeholder: '23시, 불 꺼진 부엌', short: true },
+      { label: '오늘 하루, 짧게', placeholder: '무슨 일이 있었는지 몇 문장으로' },
+      { label: '그중 10분, 자세히', placeholder: '그때 보이던 것, 들리던 소리, 손이 하던 일, 오간 말을 순서대로' },
     ],
   },
   {
     id: 'special-7',
-    category: 'view',
+    category: 'form',
     pools: ['special'],
-    title: '어제의 나에게서 온 전화',
-    description: '아직 아무것도 모르는 어제의 내가 전화를 걸어 왔어요. 묻는 말에 대답해 주세요.',
+    title: '한 줄, 한 문단, 전부',
+    description: '같은 하루를 세 번 써 보세요. 쓸 때마다 길어지고, 앞에서 빠뜨린 것이 하나씩 돌아옵니다.',
     editorType: 'prompts',
     prompts: [
-      { label: '여보세요, 내일은 어떤 날이야?', placeholder: '음… 일단 앉아서 들어', short: true },
-      { label: '처음부터 차근차근 말해 줘', placeholder: '아침에 눈을 떴는데…' },
-      { label: '그때 너는 어땠어?', placeholder: '괜찮은 척했는데 사실은…' },
-      { label: '내가 알고 가면 좋을 게 있을까?', placeholder: '우산은 두고 가도 돼', short: true, optional: true },
+      { label: '한 줄', placeholder: '오늘을 한 줄로 쓰면', short: true },
+      { label: '한 문단', placeholder: '한 줄에서 빠진 것까지 담아 다시 한번' },
+      { label: '전부', placeholder: '아직 쓰지 않은 것을 모두 넣어 처음부터' },
     ],
   },
   {
@@ -673,20 +652,6 @@ export const missions: Mission[] = [
     editorType: 'text',
     draw: 'specialTouch',
     placeholder: '오늘은…',
-  },
-  {
-    id: 'special-9',
-    category: 'view',
-    pools: ['special'],
-    title: '오늘의 실황 중계',
-    description: '캐스터는 벌어진 일을, 해설위원은 그 순간의 속사정을 말해요. 하루를 전반과 후반으로 나눠 중계해 주세요.',
-    editorType: 'prompts',
-    prompts: [
-      { label: '경기 이름', placeholder: '나 대 이삿짐 서른 상자', short: true },
-      { label: '전반전 중계', placeholder: '캐스터: 네, 지금 막 문을 열고 들어갑니다!\n해설: 태연해 보이지만 많이 긴장했어요…' },
-      { label: '후반전 중계', placeholder: '캐스터: 여기서 예상 못 한 상황이 벌어지는데요…' },
-      { label: '경기 뒤 인터뷰', placeholder: '"오늘 가장 기억에 남는 장면은…"', optional: true },
-    ],
   },
 ]
 

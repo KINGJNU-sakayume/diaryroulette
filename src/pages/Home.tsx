@@ -103,7 +103,7 @@ export default function Home() {
 
   let heading = '오늘은 어떤 일기를 써 볼까요?'
   let sub: string | null = '룰렛이 오늘 일기를 쓰는 방식을 정해 줘요. 한 번 뽑으면 하루 동안 바뀌지 않아요.'
-  if (mode === 'special') sub = '규칙에 얽매이지 않고 오늘의 사건과 마음을 온전히 담는 양식만 모았어요.'
+  if (mode === 'special') sub = '오늘을 덜어 내지 않고 끝까지 쓰게 하는 방식만 모았어요.'
   if (mission && !spinning) {
     if (status === 'completed') {
       heading = '오늘의 일기를 마쳤어요'
