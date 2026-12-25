@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* ── 색 토큰 ─────────────────────────────────────────────────────────────────
-   라이트: 크림색 종이 + 먹색 글자 + 벽돌색 포인트
+   라이트: 크림색 종이 + 먹색 글자 + 벽돌색 포인트 (특별한 날은 바랜 금색)
    다크:   따뜻한 밤색 바탕 (차가운 청회색 대신)                                */
 
 :root,
@@ -19,6 +19,10 @@
   --color-accent-strong: #97402c;
   --color-accent-soft: #f4e3db;
   --color-on-accent: #ffffff;
+  --color-special: #8f6a28;
+  --color-special-strong: #75551d;
+  --color-special-soft: #f4ecd8;
+  --color-on-special: #ffffff;
   --color-danger: #b83a2e;
   --color-danger-soft: #f7e1dd;
   --color-success: #4e7d4a;
@@ -40,6 +44,10 @@
   --color-accent-strong: #ec9a7e;
   --color-accent-soft: #3b2922;
   --color-on-accent: #1b1916;
+  --color-special: #d6b26e;
+  --color-special-strong: #e3c58a;
+  --color-special-soft: #382e1e;
+  --color-on-special: #1b1916;
   --color-danger: #eb7b6f;
   --color-danger-soft: #3d2320;
   --color-success: #8fbf85;
@@ -112,6 +120,9 @@
   }
   .btn-primary {
     @apply btn bg-accent text-accent-on hover:bg-accent-strong;
+  }
+  .btn-special {
+    @apply btn bg-special text-special-on hover:bg-special-strong;
   }
   .btn-secondary {
     @apply btn border border-line bg-surface text-ink hover:bg-card;

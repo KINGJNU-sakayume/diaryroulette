@@ -228,6 +228,37 @@ function checkDialogueOnly(text: string): Range[] {
   return out
 }
 
+/** 문장을 끝내고도 글이 이어지면, 그 끝맺은 부호를 표시한다. */
+function checkOneSentence(text: string): Range[] {
+  const out: Range[] = []
+  for (let i = 0; i < text.length; i++) {
+    if (!/[.?!]/.test(text[i]) || !LETTER.test(text.slice(i + 1))) continue
+    const prev = text[i - 1] ?? ''
+    const next = text[i + 1]
+    if (/["'”’」』)]/.test(next)) continue // 옮겨 적은 말 속의 부호
+    if (text[i] === '.' && (prev === '.' || next === '.' || (/\d/.test(prev) && /\d/.test(next)))) continue // 말줄임표, 소수점
+    out.push({ start: i, end: i + 1 })
+  }
+  return out
+}
+
+const TIME_START = /^(?:(?:오전|오후|새벽|아침|낮|저녁|밤)\s*)?(?:[01]?\d|2[0-4])(?::[0-5]\d|시)/
+/** 시각을 아직 다 적지 않은 마지막 줄 */
+const TIME_TYPING = /^(?:(?:오전|오후|새벽|아침|낮|저녁|밤|오)\s*)?(?:(?:[01]?\d|2[0-4]):?[0-5]?)?$/
+
+function checkTimePrefix(text: string): Range[] {
+  const out: Range[] = []
+  let pos = 0
+  for (const line of text.split('\n')) {
+    const body = line.trimStart()
+    const start = pos + line.length - body.length
+    const typing = pos + line.length === text.length && TIME_TYPING.test(body)
+    if (body && !TIME_START.test(body) && !typing) out.push({ start, end: start + body.match(/^\S+/)![0].length })
+    pos += line.length + 1
+  }
+  return out
+}
+
 // ── 짐작형 검사 ──
 
 const COPULA_END =
@@ -353,6 +384,10 @@ export function getRuleRanges(text: string, mission: Mission, extra?: Record<str
       return checkQuestionsOnly(text)
     case 'sentence-prefix':
       return mission.sentencePrefix ? checkSentencePrefix(text, mission.sentencePrefix) : []
+    case 'one-sentence':
+      return checkOneSentence(text)
+    case 'time-prefix':
+      return checkTimePrefix(text)
     case 'dialogue-only':
       return checkDialogueOnly(text)
     case 'no-copula':

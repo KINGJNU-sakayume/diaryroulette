@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getAllJournals, type JournalEntry } from '../db/indexedDB'
 import { useCooldown } from '../hooks/useCooldown'
-import { getMission, missions } from '../data/missions'
+import { getMission, isSpecialEntry, isSpecialOnly, missions } from '../data/missions'
 import { CATEGORIES, CATEGORY_ORDER, type MissionCategory } from '../data/categories'
 import { addDays, formatDateShort, getEffectiveDateString, parseDateId } from '../lib/date'
 import { computeStreaks } from '../lib/streak'
 import Loading from '../components/shared/Loading'
 import Section from '../components/shared/Section'
+import SpecialMark from '../components/shared/SpecialMark'
 
 export default function Stats() {
   const [journals, setJournals] = useState<JournalEntry[] | null>(null)
@@ -121,8 +122,13 @@ export default function Stats() {
                       return (
                         <tr key={m.id} className="border-b border-line last:border-0">
                           <td className="px-4 py-2.5">
-                            <span className={n ? 'text-ink' : 'text-muted'}>{m.title}</span>
-                            {days !== undefined && <span className="ml-2 whitespace-nowrap text-xs text-muted">{days}일 뒤 다시 나와요</span>}
+                            <span className={`mr-2 ${n ? 'text-ink' : 'text-muted'}`}>{m.title}</span>
+                            {isSpecialOnly(m) && (
+                              <span className="mr-2 inline-flex align-middle">
+                                <SpecialMark />
+                              </span>
+                            )}
+                            {days !== undefined && !m.noCooldown && <span className="whitespace-nowrap text-xs text-muted">{days}일 뒤 다시 나와요</span>}
                           </td>
                           <td className="w-16 px-4 py-2.5 text-right tabular-nums text-ink-mid">{n ? `${n}번` : '–'}</td>
                         </tr>
@@ -160,6 +166,13 @@ const LEFT = 18
 const TOP = 14
 const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토']
 
+/** CELL 크기 칸 한가운데 놓이는 다섯 갈래 별 */
+const STAR = `M${Array.from({ length: 10 }, (_, i) => {
+  const r = i % 2 === 0 ? 4.4 : 1.9
+  const a = (Math.PI / 5) * i - Math.PI / 2
+  return `${(CELL / 2 + r * Math.cos(a)).toFixed(2)} ${(CELL / 2 + r * Math.sin(a)).toFixed(2)}`
+}).join('L')}Z`
+
 function Calendar({ journals, today }: { journals: JournalEntry[]; today: string }) {
   const [hover, setHover] = useState<string | null>(null)
   const written = useMemo(() => new Map(journals.map((j) => [j.id, j])), [journals])
@@ -170,15 +183,18 @@ function Calendar({ journals, today }: { journals: JournalEntry[]; today: string
 
   const hoverEntry = hover ? written.get(hover) : undefined
   const hoverText = hover
-    ? `${formatDateShort(hover)} · ${hoverEntry ? (getMission(hoverEntry.missionId)?.title ?? '일기') : '기록 없음'}`
+    ? `${formatDateShort(hover)} · ${hoverEntry && isSpecialEntry(hoverEntry) ? '특별한 날 · ' : ''}${hoverEntry ? (getMission(hoverEntry.missionId)?.title ?? '일기') : '기록 없음'}`
     : '칸을 누르거나 가리키면 그날의 미션이 보여요'
+
+  const writtenDays = days.filter((d) => written.has(d))
+  const specialDays = writtenDays.filter((d) => isSpecialEntry(written.get(d)!)).length
 
   const width = LEFT + WEEKS * (CELL + GAP) - GAP
   const height = TOP + 7 * (CELL + GAP) - GAP
 
   return (
     <div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label={`최근 ${WEEKS}주 동안 ${days.filter((d) => written.has(d)).length}일 기록`}>
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label={`최근 ${WEEKS}주 동안 ${writtenDays.length}일 기록${specialDays > 0 ? `, 그중 특별한 날 ${specialDays}일` : ''}`}>
         {[1, 3, 5].map((row) => (
           <text key={row} x={LEFT - 5} y={TOP + row * (CELL + GAP) + CELL / 2} textAnchor="end" dominantBaseline="middle" fontSize="8" fill="var(--color-muted)">
             {DAY_LABELS[row]}
@@ -199,22 +215,25 @@ function Calendar({ journals, today }: { journals: JournalEntry[]; today: string
           if (d > today) return null
           const col = Math.floor(i / 7)
           const row = i % 7
-          const isWritten = written.has(d)
+          const entry = written.get(d)
+          const special = entry !== undefined && isSpecialEntry(entry)
+          const x = LEFT + col * (CELL + GAP)
+          const y = TOP + row * (CELL + GAP)
           return (
-            <rect
-              key={d}
-              x={LEFT + col * (CELL + GAP)}
-              y={TOP + row * (CELL + GAP)}
-              width={CELL}
-              height={CELL}
-              rx={3}
-              fill={isWritten ? 'var(--color-accent)' : 'var(--color-card)'}
-              stroke={d === today ? 'var(--color-text)' : 'none'}
-              strokeWidth={d === today ? 1.5 : 0}
-              onPointerEnter={() => setHover(d)}
-              onPointerDown={() => setHover(d)}
-              onPointerLeave={() => setHover(null)}
-            />
+            <g key={d} onPointerEnter={() => setHover(d)} onPointerDown={() => setHover(d)} onPointerLeave={() => setHover(null)}>
+              <rect
+                x={x}
+                y={y}
+                width={CELL}
+                height={CELL}
+                rx={3}
+                fill={special ? 'var(--color-special)' : entry ? 'var(--color-accent)' : 'var(--color-card)'}
+                stroke={d === today ? 'var(--color-text)' : 'none'}
+                strokeWidth={d === today ? 1.5 : 0}
+              />
+              {/* 금색과 벽돌색은 적록색각에서 거의 같아 보여서 모양으로도 구분한다 */}
+              {special && <path d={STAR} transform={`translate(${x} ${y})`} fill="var(--color-on-special)" />}
+            </g>
           )
         })}
       </svg>
@@ -225,6 +244,13 @@ function Calendar({ journals, today }: { journals: JournalEntry[]; today: string
         <span className="flex items-center gap-3">
           <span className="flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-accent" /> 쓴 날
+          </span>
+          <span className="flex items-center gap-1">
+            <svg viewBox={`0 0 ${CELL} ${CELL}`} className="h-3 w-3" aria-hidden="true">
+              <rect width={CELL} height={CELL} rx={3} fill="var(--color-special)" />
+              <path d={STAR} fill="var(--color-on-special)" />
+            </svg>
+            특별한 날
           </span>
           <span className="flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm bg-card" /> 안 쓴 날

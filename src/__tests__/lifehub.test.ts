@@ -4,9 +4,9 @@ import {
   LIFEHUB_ORIGIN, MISSIONS_REF_REVISION, autoApplyEnabled, beginConnect, completeConnect, decidedKeys, disconnect, isConnected, missionRefs, needsReconnect,
   parseProposal, rejectLocally, rememberReceipt, setAutoApply, stateRefs, sync, uploadRefs, type Deps, type Proposal,
 } from '../integration/lifehub'
-import { applyProposals, dayRefs, decide, readDay, type DayState } from '../integration/lifehubApply'
+import { applyProposals, chooseMission, dayRefs, decide, readDay, type DayState } from '../integration/lifehubApply'
 import { APPLIED_EVENT } from '../integration/events'
-import { missions } from '../data/missions'
+import { getMission, missions, missionsForMode } from '../data/missions'
 import { clearAllData, getCooldownList, getTodayMission, saveJournal, setCooldownList, setTodayMission } from '../db/indexedDB'
 
 class MemoryStorage {
@@ -138,10 +138,31 @@ describe('applying with IndexedDB', () => {
   })
 })
 
+describe('special-day missions', () => {
+  beforeEach(async () => { await clearAllData() })
+
+  it('a special-day mission is accepted if Life Hub ever proposes one', () => {
+    expect(decide(proposal({ missionId: 'special-1' }), day(), true)).toMatchObject({ kind: 'apply' })
+  })
+
+  it('the blank page never rests, and resting special-day forms are not shared', async () => {
+    await chooseMission(getMission('special-8')!, day())
+    expect(await getCooldownList()).toEqual([])
+    const refs = dayRefs(day({ cooldowns: [{ missionId: 'special-1', drawnAt: '2026-11-01T00:00:00Z' }, { missionId: 'lang-1', drawnAt: '2026-11-01T00:00:00Z' }] }))
+    expect(refs.map((r) => r.id)).toEqual(['lang-1'])
+  })
+
+  it("today's special-day mission is still shared, so Life Hub knows the day is taken", () => {
+    expect(dayRefs(day({ todayMissionId: 'special-1' })).map((r) => [r.id, r.group])).toEqual([['special-1', 'today:' + TODAY]])
+  })
+})
+
 describe('sync and reference lists', () => {
   it('mission list: ids, titles and categories only, within Life Hub limits', () => {
     const refs = missionRefs()
-    expect(refs.length).toBe(missions.length)
+    // 특별한 날 전용 양식은 공유하지 않는다: 평범한 날 Claude 룰렛에 섞여 나오지 않도록
+    expect(refs.map((r) => r.id)).toEqual(missionsForMode('daily').map((m) => m.id))
+    expect(MISSIONS_REF_REVISION).toBe(1)
     for (const r of refs) expect(Object.keys(r).sort()).toEqual(['group', 'id', 'label'])
     expect(JSON.stringify({ revision: 1, items: refs }).length).toBeLessThan(32768)
     expect(stateRefs(['no-such'], null)).toEqual([])

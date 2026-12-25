@@ -11,7 +11,7 @@
  *
  * Network and storage are injected so the flow is testable without a browser.
  */
-import { missions, type Mission } from '../data/missions'
+import { missions, missionsForMode, type Mission } from '../data/missions'
 import { CATEGORIES } from '../data/categories'
 
 export const LIFEHUB_ORIGIN = 'https://life-hub-api.213303.workers.dev'
@@ -296,14 +296,18 @@ export function setAutoApply(deps: Pick<Deps, 'storage'>, on: boolean): void {
 
 /* ---------- reference lists for the Claude card ---------- */
 
-/** Bump when the mission list changes, so Life Hub gets the new one. */
+/** Bump when the shared (everyday) mission list changes, so Life Hub gets the new one. */
 export const MISSIONS_REF_REVISION = 1
 export interface RefItem {
   id: string
   label: string
   group: string
 }
-export const missionRefs = (list: Mission[] = missions): RefItem[] =>
+/**
+ * Everyday missions only: Life Hub draws at random from this list, and a special-day form should come up only
+ * when the owner says the day is special (in the app).
+ */
+export const missionRefs = (list: Mission[] = missionsForMode('daily')): RefItem[] =>
   list.map((m) => ({ id: m.id, label: m.title.slice(0, 80), group: CATEGORIES[m.category].label }))
 
 /** Today's state for the card: missions resting in the cooldown, and the mission already chosen today. */

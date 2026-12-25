@@ -1,5 +1,6 @@
 import type { Mission } from '../data/missions'
 import { inspirationCards } from '../data/inspirationCards'
+import { specialTouches } from '../data/specialTouches'
 import { DRAWABLE_VOWELS } from './hangul'
 
 function pick<T>(list: readonly T[]): T {
@@ -15,6 +16,8 @@ export function drawExtraData(mission: Mission): Record<string, unknown> | undef
       return { allowedVowel: pick(DRAWABLE_VOWELS) }
     case 'inspirationCard':
       return { inspirationCard: pick(inspirationCards) }
+    case 'specialTouch':
+      return { specialTouch: pick(specialTouches) }
     default:
       return undefined
   }

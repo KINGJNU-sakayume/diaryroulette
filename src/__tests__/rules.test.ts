@@ -204,3 +204,29 @@ describe('mergeRanges', () => {
     ])
   })
 })
+
+describe('한 문장으로 (special-2)', () => {
+  it('문장을 끝내고 이어 쓰면 그 문장부호를 표시한다', () => {
+    expect(flagged('눈을 떴고 비가 왔다. 그래서 걸었다', 'special-2')).toEqual(['.'])
+    expect(flagged('정말? 그랬다! 끝', 'special-2')).toEqual(['?', '!'])
+  })
+
+  it('맨 끝의 마침표, 말줄임표, 소수점, 따옴표 안의 부호와 줄바꿈은 괜찮다', () => {
+    expect(flagged('눈을 떴고… 비가 왔고... 3.5km를 걸었고\n"어디야?" 하고 물었고 잠들었다.\n', 'special-2')).toEqual([])
+  })
+})
+
+describe('시각으로만 (special-4)', () => {
+  it('시각으로 시작하지 않는 문단의 첫 어절을 표시한다', () => {
+    expect(flagged('07:40 역에 도착했다\n\n기차를 기다렸다\n9:05 출발', 'special-4')).toEqual(['기차를'])
+    expect(flagged('99:10 이상한 시각', 'special-4')).toEqual(['99:10'])
+  })
+
+  it('말로 쓴 시각도 받아 준다', () => {
+    expect(flagged('오전 7시 40분, 출발\n밤 11시쯤 도착', 'special-4')).toEqual([])
+  })
+
+  it('시각을 적는 도중에는 표시하지 않는다', () => {
+    for (const t of ['0', '07', '07:', '07:4', '오전', '오전 7']) expect(flagged(`06:00 기상\n${t}`, 'special-4')).toEqual([])
+  })
+})

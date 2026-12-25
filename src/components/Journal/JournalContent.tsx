@@ -33,11 +33,12 @@ export default function JournalContent({ entry, mission }: { entry: JournalEntry
   if (isPromptAnswers(answers)) {
     return (
       <dl className="space-y-4">
-        {answers.map((a) => (
+        {/* 비워 둔 선택 칸은 보이지 않게 */}
+        {answers.filter((a) => a.value.trim()).map((a) => (
           <div key={a.label}>
             <dt className="mb-1 text-sm font-semibold text-muted">{a.label}</dt>
             <dd className="whitespace-pre-wrap font-serif text-[16px] leading-[1.8] text-ink">
-              {a.value.trim() || <span className="text-muted">—</span>}
+              {a.value.trim()}
             </dd>
           </div>
         ))}

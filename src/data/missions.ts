@@ -4,6 +4,9 @@ export type { MissionCategory } from './categories'
 
 export type EditorType = 'text' | 'timed-text' | 'canvas' | 'emoji-only' | 'trash' | 'prompts'
 
+/** 룰렛 종류. 일상 룰렛과 특별한 날 룰렛은 서로 다른 미션 풀에서 뽑는다. */
+export type RouletteMode = 'daily' | 'special'
+
 /** 자동으로 규칙 위반을 표시해 주는 검사기 종류 (구현: lib/rules.ts) */
 export type CheckId =
   | 'no-noun'
@@ -18,9 +21,11 @@ export type CheckId =
   | 'dialogue-only'
   | 'sentence-prefix'
   | 'third-person'
+  | 'one-sentence'
+  | 'time-prefix'
 
 /** 미션을 뽑을 때 함께 추첨하는 값 */
-export type DrawKind = 'bannedVowel' | 'allowedVowel' | 'inspirationCard'
+export type DrawKind = 'bannedVowel' | 'allowedVowel' | 'inspirationCard' | 'specialTouch'
 
 export type CanvasMode = 'free' | 'emotion' | 'mono' | 'shapes'
 
@@ -29,12 +34,18 @@ export interface PromptField {
   placeholder?: string
   /** 한 줄짜리 칸이면 true */
   short?: boolean
+  /** 비워 두어도 완료할 수 있는 칸이면 true */
+  optional?: boolean
 }
 
 export interface Mission {
   /** 저장된 일기와 연결되는 영구 키. 절대 바꾸지 말 것 (접두어가 카테고리와 달라도 된다). */
   id: string
   category: MissionCategory
+  /** 이 미션이 나오는 룰렛. 생략하면 일상 룰렛에서만 나온다. */
+  pools?: RouletteMode[]
+  /** true면 뽑힌 뒤에도 쉬지 않고 늘 다시 나올 수 있다 */
+  noCooldown?: boolean
   title: string
   description: string
   editorType: EditorType
@@ -164,6 +175,7 @@ export const missions: Mission[] = [
   {
     id: 'view-2',
     category: 'view',
+    pools: ['daily', 'special'],
     title: '10년 뒤의 내가',
     description: '10년 뒤의 내가 오늘을 떠올리며 쓰는 일기예요. 지난 일을 돌아보듯 과거형으로 써 보세요.',
     editorType: 'text',
@@ -195,6 +207,7 @@ export const missions: Mission[] = [
   {
     id: 'view-7',
     category: 'view',
+    pools: ['daily', 'special'],
     title: '거꾸로 흐르는 하루',
     description: '잠자리에 드는 순간에서 시작해 아침으로 거슬러 올라가며 적어 보세요.',
     editorType: 'text',
@@ -545,12 +558,134 @@ export const missions: Mission[] = [
       { label: '영수증 메모', placeholder: '다음에도 또 오고 싶은 하루', short: true },
     ],
   },
+
+  // ── 특별한 날 ─────────────────────────────────────────────────────────────
+  // 역할이나 비유 없이 끝까지 '나'로 쓴다. 제약은 걸되, 덜 쓰게 하지 않고 더 쓰게 하는 것만 둔다.
+  {
+    id: 'special-1',
+    category: 'creative',
+    pools: ['special'],
+    title: '시로 쓰기',
+    description: '오늘을 시로 써 보세요. 설명하는 대신 본 것과 들은 것, 떠오른 마음을 한 행씩 놓아 갑니다.',
+    editorType: 'text',
+    rules: ['한 행에 장면이나 마음 하나씩', '숨을 고르고 싶은 곳에서 행을 바꾸거나 한 줄 비우기', '운율은 맞추지 않아도 되고, 길이도 자유예요'],
+    placeholder: '역에 너무 일찍 도착했다\n자판기 불빛만 먼저 깨어 있었다',
+  },
+  {
+    id: 'special-2',
+    category: 'lang',
+    pools: ['special'],
+    title: '한 문장으로',
+    description: '하루 전체를 한 문장으로 써 보세요. 끝날 것 같으면 “그리고”, “그런데”로 다시 이어 갑니다.',
+    editorType: 'text',
+    check: 'one-sentence',
+    rules: ['마침표·물음표·느낌표는 맨 끝에 한 번만', '쉼표와 줄바꿈은 자유, 길이도 자유예요'],
+    placeholder: '알람보다 먼저 눈을 떴고, 창밖은 아직 어두웠는데…',
+  },
+  {
+    id: 'special-3',
+    category: 'view',
+    pools: ['special'],
+    title: '그 일만 빼고',
+    description: '오늘 가장 큰 일은 빼고 나머지를 전부 써 보세요. 그 일은 마지막 한 줄에만 적습니다.',
+    editorType: 'prompts',
+    prompts: [
+      { label: '그 일을 뺀 오늘의 전부', placeholder: '그 일의 앞과 뒤, 옆에 있던 것들. 날씨, 옷, 먹은 것, 오간 말…' },
+      { label: '그 일', placeholder: '한 줄로만', short: true },
+    ],
+  },
+  {
+    id: 'special-4',
+    category: 'time',
+    pools: ['special'],
+    title: '시각으로만',
+    description: '모든 문단을 시각으로 시작해 하루를 차례대로 적어 보세요. 별일 없던 시각도 그대로 남깁니다.',
+    editorType: 'text',
+    check: 'time-prefix',
+    rules: ['문단마다 07:40이나 오전 7시처럼 시각으로 시작하기', '정확하지 않아도 괜찮아요'],
+    placeholder: '07:40 역에 도착했다. 아직 아무도 없었다.',
+  },
+  {
+    id: 'special-5',
+    category: 'form',
+    pools: ['special'],
+    title: '사실 먼저, 마음은 나중에',
+    description: '첫 칸에는 감정 없이 있었던 일만, 둘째 칸에는 그때의 마음만 써 보세요.',
+    editorType: 'prompts',
+    prompts: [
+      { label: '있었던 일', placeholder: '좋았다, 슬펐다 같은 말은 잠시 미뤄 두고 일어난 순서대로' },
+      { label: '그때의 마음', placeholder: '위에 적은 일을 다시 지나가며, 그때마다 들었던 마음' },
+    ],
+  },
+  {
+    id: 'special-6',
+    category: 'time',
+    pools: ['special'],
+    title: '가장 긴 10분',
+    description: '하루는 짧게 훑고, 그중 10분만 골라 1분도 건너뛰지 말고 자세히 써 보세요.',
+    editorType: 'prompts',
+    prompts: [
+      { label: '오늘 하루, 짧게', placeholder: '무슨 일이 있었는지 몇 문장으로' },
+      { label: '그중 10분, 자세히', placeholder: '그때 보이던 것, 들리던 소리, 손이 하던 일, 오간 말을 순서대로' },
+    ],
+  },
+  {
+    id: 'special-7',
+    category: 'form',
+    pools: ['special'],
+    title: '한 줄, 한 문단, 전부',
+    description: '같은 하루를 세 번 써 보세요. 쓸 때마다 길어지고, 앞에서 빠뜨린 것이 하나씩 돌아옵니다.',
+    editorType: 'prompts',
+    prompts: [
+      { label: '한 줄', placeholder: '오늘을 한 줄로 쓰면', short: true },
+      { label: '한 문단', placeholder: '한 줄에서 빠진 것까지 담아 다시 한번' },
+      { label: '전부', placeholder: '아직 쓰지 않은 것을 모두 넣어 처음부터' },
+    ],
+  },
+  {
+    id: 'special-8',
+    category: 'creative',
+    pools: ['special'],
+    noCooldown: true,
+    title: '백지 일기',
+    description: '양식도 분량도 없어요. 오늘을 쓰고 싶은 만큼, 쓰고 싶은 대로 적어 보세요.',
+    editorType: 'text',
+    draw: 'specialTouch',
+    placeholder: '오늘은…',
+  },
 ]
+
+/** '양식 없이 바로 자유롭게 쓰기'가 고르는 미션 */
+export const FREE_SPECIAL_ID = 'special-8'
 
 const missionById = new Map(missions.map((m) => [m.id, m]))
 
 export function getMission(id: string | null | undefined): Mission | undefined {
   return id ? missionById.get(id) : undefined
+}
+
+function poolsOf(mission: Mission): RouletteMode[] {
+  return mission.pools ?? ['daily']
+}
+
+/** 그 룰렛에서 나올 수 있는 미션 */
+export function missionsForMode(mode: RouletteMode): Mission[] {
+  return missions.filter((m) => poolsOf(m).includes(mode))
+}
+
+/** 특별한 날 룰렛에서만 나오는 미션인지 */
+export function isSpecialOnly(mission: Mission): boolean {
+  return !poolsOf(mission).includes('daily')
+}
+
+/**
+ * 특별한 날 기록인지. 함께 쓰는 미션은 뽑은 룰렛(rouletteMode)으로 가르고,
+ * 모드 없이 저장된 기록(예전 버전, Life Hub)은 전용 미션일 때만 특별한 날로 본다.
+ */
+export function isSpecialEntry(entry: { missionId: string; extraData?: Record<string, unknown> }): boolean {
+  if (entry.extraData?.rouletteMode === 'special') return true
+  const mission = getMission(entry.missionId)
+  return mission !== undefined && isSpecialOnly(mission)
 }
 
 /** 일기 기록의 type 필드 값 */
