@@ -10,7 +10,9 @@ interface PromptsEditorProps {
 /** 정해진 칸을 하나씩 채우는 양식 일기 */
 export default function PromptsEditor({ fields, values, onChange }: PromptsEditorProps) {
   const refs = useRef<Array<HTMLTextAreaElement | null>>([])
-  const filled = values.filter((v) => v.trim()).length
+  const required = fields.filter((f) => !f.optional).length
+  const filled = fields.filter((f, i) => !f.optional && values[i]?.trim()).length
+  const hasOptional = required < fields.length
 
   const update = (index: number, value: string) => {
     const next = [...values]
@@ -21,7 +23,13 @@ export default function PromptsEditor({ fields, values, onChange }: PromptsEdito
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted" aria-live="polite">
-        {filled === fields.length ? '모든 칸을 채웠어요' : `${fields.length}칸 중 ${filled}칸 채움`}
+        {hasOptional
+          ? filled === required
+            ? '꼭 채울 칸을 모두 채웠어요'
+            : `꼭 채울 칸 ${required}개 중 ${filled}개 채움`
+          : filled === required
+            ? '모든 칸을 채웠어요'
+            : `${required}칸 중 ${filled}칸 채움`}
       </p>
       {fields.map((field, i) => (
         <PromptBox
@@ -71,6 +79,7 @@ function PromptBox({
       <label htmlFor={id} className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink">
         <span className="flex h-5 w-5 items-center justify-center rounded-full bg-card text-[11px] text-ink-mid">{index + 1}</span>
         {field.label}
+        {field.optional && <span className="font-normal text-muted">(선택)</span>}
       </label>
       <textarea
         id={id}

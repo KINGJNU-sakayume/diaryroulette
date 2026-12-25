@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { Trash2 } from 'lucide-react'
+import { Star, Trash2 } from 'lucide-react'
 import { deleteJournal, getJournalsByStatus, type JournalEntry } from '../db/indexedDB'
-import { getMission } from '../data/missions'
+import { getMission, isSpecialEntry } from '../data/missions'
 import { CATEGORIES, CATEGORY_ORDER, type MissionCategory } from '../data/categories'
 import { formatDateLong, formatMonth, parseDateId, weekdayLabel } from '../lib/date'
 import CategoryBadge from '../components/shared/CategoryBadge'
+import SpecialMark from '../components/shared/SpecialMark'
 import Loading from '../components/shared/Loading'
 import Modal from '../components/shared/Modal'
 import JournalContent from '../components/Journal/JournalContent'
 import { JournalSnippet, JournalThumb } from '../components/Journal/JournalPreview'
 
-type Filter = MissionCategory | 'all'
+type Filter = MissionCategory | 'all' | 'special'
 
 export default function Archive() {
   const [journals, setJournals] = useState<JournalEntry[] | null>(null)
@@ -61,15 +62,23 @@ export default function Archive() {
     return CATEGORY_ORDER.filter((c) => set.has(c))
   }, [journals])
 
+  const hasSpecial = useMemo(() => journals?.some(isSpecialEntry) ?? false, [journals])
+  // 마지막 특별한 날 기록을 지우면 칩도 사라지므로 전체로 돌아간다
+  const activeFilter = filter === 'special' && !hasSpecial ? 'all' : filter
+
   const groups = useMemo(() => {
-    const visible = (journals ?? []).filter((j) => filter === 'all' || getMission(j.missionId)?.category === filter)
+    const visible = (journals ?? []).filter((j) => {
+      if (activeFilter === 'all') return true
+      if (activeFilter === 'special') return isSpecialEntry(j)
+      return getMission(j.missionId)?.category === activeFilter
+    })
     const map = new Map<string, JournalEntry[]>()
     for (const j of visible) {
       const key = j.id.slice(0, 7)
       map.set(key, [...(map.get(key) ?? []), j])
     }
     return [...map.entries()]
-  }, [journals, filter])
+  }, [journals, activeFilter])
 
   if (!journals) return <Loading />
 
@@ -92,13 +101,19 @@ export default function Archive() {
         </div>
       ) : (
         <>
-          {presentCategories.length > 1 && (
-            <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="카테고리로 거르기">
-              <FilterChip active={filter === 'all'} onClick={() => setFilter('all')}>
+          {(presentCategories.length > 1 || hasSpecial) && (
+            <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="기록 거르기">
+              <FilterChip active={activeFilter === 'all'} onClick={() => setFilter('all')}>
                 전체
               </FilterChip>
+              {hasSpecial && (
+                <FilterChip active={activeFilter === 'special'} onClick={() => setFilter('special')}>
+                  <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  특별한 날
+                </FilterChip>
+              )}
               {presentCategories.map((c) => (
-                <FilterChip key={c} active={filter === c} onClick={() => setFilter(c)} dot={CATEGORIES[c].color}>
+                <FilterChip key={c} active={activeFilter === c} onClick={() => setFilter(c)} dot={CATEGORIES[c].color}>
                   {CATEGORIES[c].label}
                 </FilterChip>
               ))}
@@ -132,6 +147,7 @@ export default function Archive() {
                             <span className="mb-1 flex flex-wrap items-center gap-2">
                               {mission && <CategoryBadge category={mission.category} />}
                               <span className="truncate text-[15px] font-semibold text-ink">{mission?.title ?? '알 수 없는 미션'}</span>
+                              {isSpecialEntry(entry) && <SpecialMark iconOnly />}
                             </span>
                             <JournalSnippet entry={entry} mission={mission} />
                           </span>
@@ -154,6 +170,7 @@ export default function Archive() {
           openEntry && (
             <span className="flex flex-wrap items-center gap-2">
               {openMission && <CategoryBadge category={openMission.category} />}
+              {isSpecialEntry(openEntry) && <SpecialMark />}
               <span className="text-xs text-muted">{formatDateLong(openEntry.id)}</span>
             </span>
           )

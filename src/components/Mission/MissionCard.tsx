@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, Check, Clock3, Flame, LayoutList, Palette, PenLine, Smile } from 'lucide-react'
-import { editorLabel, missionMeta, type Mission } from '../../data/missions'
+import { editorLabel, isSpecialEntry, missionMeta, type Mission } from '../../data/missions'
 import CategoryBadge from '../shared/CategoryBadge'
+import SpecialMark from '../shared/SpecialMark'
 import MissionExtras from './MissionExtras'
 
 interface MissionCardProps {
@@ -34,6 +35,7 @@ export default function MissionCard({ mission, extraData, action }: MissionCardP
     <article className="panel p-5 sm:p-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <CategoryBadge category={mission.category} />
+        {isSpecialEntry({ missionId: mission.id, extraData }) && <SpecialMark />}
         <span className="inline-flex items-center gap-1 text-xs text-muted">
           <EditorIcon mission={mission} />
           {editorLabel(mission)}
@@ -55,11 +57,7 @@ export default function MissionCard({ mission, extraData, action }: MissionCardP
         </ul>
       )}
 
-      {extraData && (
-        <div className="mt-4">
-          <MissionExtras extraData={extraData} />
-        </div>
-      )}
+      <MissionExtras extraData={extraData} className="mt-4" />
 
       {action && (
         <Link to={action.to} className="btn-primary mt-5 w-full py-3">

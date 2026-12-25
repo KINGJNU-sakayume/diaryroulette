@@ -1,9 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
-import { missions, type Mission } from '../data/missions'
+import { missions, missionsForMode, type Mission, type RouletteMode } from '../data/missions'
 import { APPLIED_EVENT } from '../integration/events'
 import {
   getCooldownList,
-  setCooldownList as persistCooldownList,
   type CooldownEntry,
 } from '../db/indexedDB'
 
@@ -18,14 +17,26 @@ export function isCoolingDown(entry: CooldownEntry, now: Date = new Date()): boo
   return daysSince(entry.drawnAt, now) < COOLDOWN_DAYS
 }
 
-/** 뽑을 수 있는 미션 목록. 모두 쉬는 중이면 가장 오래전에 뽑힌 미션을 풀어 준다. */
-export function availableMissions(cooldowns: CooldownEntry[], now: Date = new Date()): Mission[] {
-  const resting = new Set(cooldowns.filter((e) => isCoolingDown(e, now)).map((e) => e.missionId))
-  const available = missions.filter((m) => !resting.has(m.id))
+/**
+ * 그 룰렛에서 뽑을 수 있는 미션 목록('all'은 두 룰렛 전체).
+ * 모두 쉬는 중이면 풀 안에서 가장 오래전에 뽑힌 미션을 풀어 준다.
+ */
+export function availableMissions(
+  cooldowns: CooldownEntry[],
+  now: Date = new Date(),
+  mode: RouletteMode | 'all' = 'daily',
+): Mission[] {
+  const pool = mode === 'all' ? missions : missionsForMode(mode)
+  const drawnAt = new Map(cooldowns.filter((e) => isCoolingDown(e, now)).map((e) => [e.missionId, new Date(e.drawnAt).getTime()]))
+  const available = pool.filter((m) => m.noCooldown || !drawnAt.has(m.id))
   if (available.length > 0) return available
+  return [pool.reduce((a, b) => (drawnAt.get(b.id)! < drawnAt.get(a.id)! ? b : a))]
+}
 
-  const oldest = cooldowns.reduce((a, b) => (new Date(a.drawnAt) < new Date(b.drawnAt) ? a : b))
-  return missions.filter((m) => m.id === oldest.missionId)
+/** 미션을 뽑은 뒤의 휴식 목록. 기간이 끝난 기록은 이참에 정리해 목록이 계속 불어나지 않게 한다. */
+export function cooldownsAfterDraw(cooldowns: CooldownEntry[], mission: Mission, now: Date): CooldownEntry[] {
+  const rest = cooldowns.filter((e) => e.missionId !== mission.id && isCoolingDown(e, now))
+  return mission.noCooldown ? rest : [...rest, { missionId: mission.id, drawnAt: now.toISOString() }]
 }
 
 export function useCooldown() {
@@ -46,7 +57,7 @@ export function useCooldown() {
         if (alive) setCooldownList(list)
       })
       .catch(() => {
-        // 읽기에 실패해도 룰렛은 돌 수 있어야 한다 (모든 미션을 후보로)
+        // 휴식 목록은 안내용이라 읽지 못해도 화면은 보여 준다
       })
       .finally(() => {
         if (alive) setLoading(false)
@@ -56,22 +67,6 @@ export function useCooldown() {
     }
   }, [reload])
 
-  const getAvailableMissions = useCallback(() => availableMissions(cooldownList), [cooldownList])
-
-  const addToCooldown = useCallback(
-    async (missionId: string): Promise<void> => {
-      const now = new Date()
-      // 기간이 끝난 기록은 이참에 정리해 목록이 계속 불어나지 않게 한다
-      const updated = [
-        ...cooldownList.filter((e) => e.missionId !== missionId && isCoolingDown(e, now)),
-        { missionId, drawnAt: now.toISOString() },
-      ]
-      await persistCooldownList(updated)
-      setCooldownList(updated)
-    },
-    [cooldownList],
-  )
-
   const getActiveCooldowns = useCallback((): Array<CooldownEntry & { daysLeft: number }> => {
     const now = new Date()
     return cooldownList
@@ -79,5 +74,5 @@ export function useCooldown() {
       .map((e) => ({ ...e, daysLeft: Math.max(1, Math.ceil(COOLDOWN_DAYS - daysSince(e.drawnAt, now))) }))
   }, [cooldownList])
 
-  return { cooldownList, loading, getAvailableMissions, addToCooldown, getActiveCooldowns }
+  return { loading, getActiveCooldowns }
 }

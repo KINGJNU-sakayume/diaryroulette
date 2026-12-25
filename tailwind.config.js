@@ -34,6 +34,13 @@ export default {
           soft: 'var(--color-accent-soft)',
           on: 'var(--color-on-accent)',
         },
+        // 특별한 날 전용. 적록색각에서는 accent와 비슷해 보이므로 별 모양이나 글자를 꼭 함께 쓴다
+        special: {
+          DEFAULT: 'var(--color-special)',
+          strong: 'var(--color-special-strong)',
+          soft: 'var(--color-special-soft)',
+          on: 'var(--color-on-special)',
+        },
         danger: {
           DEFAULT: 'var(--color-danger)',
           soft: 'var(--color-danger-soft)',

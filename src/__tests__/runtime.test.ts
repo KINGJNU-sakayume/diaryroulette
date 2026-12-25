@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { getLocalDateString } from '../hooks/useTodayMission'
 import { validateExportData } from '../utils/importData'
-import { missions, getMission } from '../data/missions'
+import { missions, getMission, isSpecialEntry, missionsForMode } from '../data/missions'
 import { CATEGORIES, CATEGORY_ORDER } from '../data/categories'
-import { availableMissions } from '../hooks/useCooldown'
+import { availableMissions, cooldownsAfterDraw } from '../hooks/useCooldown'
+import { completionBlocker } from '../lib/completion'
+import { specialTouches } from '../data/specialTouches'
 import { drawExtraData } from '../lib/draw'
 import { DRAWABLE_VOWELS } from '../lib/hangul'
 import type { ExportData } from '../utils/exportData'
@@ -135,6 +137,18 @@ describe('validateExportData — entries', () => {
     expect(result.warning).toBeUndefined()
   })
 
+  it('특별한 날 기록과 오늘의 미션(rouletteMode)이 백업에서 그대로 돌아온다', () => {
+    const extraData = { specialTouch: '첫 줄에 오늘의 제목 붙이기', rouletteMode: 'special', switchedFromDaily: true }
+    const input: ExportData = {
+      ...minimalValid,
+      missions: { todayMission: { key: 'todayMission', date: '2026-09-01', missionId: 'special-8', extraData }, cooldownList: [] },
+      journals: [{ ...journal, missionId: 'special-8', type: 'text', status: 'completed', extraData }],
+    }
+    const result = validateExportData(JSON.parse(JSON.stringify(input)))
+    expect(result.warning).toBeUndefined()
+    expect(result.data).toEqual(input)
+  })
+
   it('알 수 없는 미션·잘못된 날짜·위험한 이미지 주소는 빼고 경고한다', () => {
     const result = validateExportData({
       ...minimalValid,
@@ -175,7 +189,7 @@ describe('missions — shape', () => {
   })
 
   it('id 접두어는 알려진 것만 쓴다', () => {
-    expect(missions.every((m) => /^(lang|view|time|visual|creative|form)-\d+$/.test(m.id))).toBe(true)
+    expect(missions.every((m) => /^(lang|view|time|visual|creative|form|special)-\d+$/.test(m.id))).toBe(true)
   })
 
   it('제목과 설명이 비어 있지 않다', () => {
@@ -256,7 +270,7 @@ describe('availableMissions', () => {
   it('7일 안에 뽑힌 미션은 빠진다', () => {
     const list = availableMissions([{ missionId: 'lang-1', drawnAt: '2026-09-25T12:00:00' }], now)
     expect(list.some((m) => m.id === 'lang-1')).toBe(false)
-    expect(list).toHaveLength(missions.length - 1)
+    expect(list).toHaveLength(missionsForMode('daily').length - 1)
   })
 
   it('7일이 지나면 다시 나온다', () => {
@@ -264,10 +278,95 @@ describe('availableMissions', () => {
     expect(list.some((m) => m.id === 'lang-1')).toBe(true)
   })
 
-  it('전부 쉬는 중이면 가장 오래된 미션 하나를 풀어 준다', () => {
-    const all = missions.map((m, i) => ({ missionId: m.id, drawnAt: new Date(now.getTime() - (i + 1) * 60_000).toISOString() }))
-    const list = availableMissions(all, now)
-    expect(list.map((m) => m.id)).toEqual([missions[missions.length - 1].id])
+  /** 뒤에 있는 미션일수록 오래전에 뽑힌 것으로 만든다 */
+  const allResting = missions.map((m, i) => ({ missionId: m.id, drawnAt: new Date(now.getTime() - (i + 1) * 60_000).toISOString() }))
+
+  it('전부 쉬는 중이면 그 풀에서 가장 오래된 미션 하나를 풀어 준다', () => {
+    const daily = missionsForMode('daily')
+    expect(availableMissions(allResting, now).map((m) => m.id)).toEqual([daily[daily.length - 1].id])
+  })
+
+  it('모드마다 자기 풀에서만 뽑고, all은 전체를 본다', () => {
+    expect(availableMissions([], now)).toEqual(missionsForMode('daily'))
+    expect(availableMissions([], now, 'special')).toEqual(missionsForMode('special'))
+    expect(availableMissions([], now, 'all')).toEqual(missions)
+  })
+
+  it('함께 쓰는 미션은 어느 룰렛에서 뽑혔든 양쪽에서 쉰다', () => {
+    const rest = [{ missionId: 'view-2', drawnAt: '2026-09-27T12:00:00' }]
+    for (const mode of ['daily', 'special'] as const) {
+      expect(availableMissions(rest, now, mode).some((m) => m.id === 'view-2')).toBe(false)
+    }
+  })
+
+  it('noCooldown 미션은 기록이 있어도 늘 뽑을 수 있다', () => {
+    expect(availableMissions(allResting, now, 'special').map((m) => m.id)).toEqual(['special-8'])
+  })
+})
+
+describe('cooldownsAfterDraw', () => {
+  const now = new Date('2026-09-28T12:00:00')
+  const old = { missionId: 'lang-1', drawnAt: '2026-09-01T12:00:00' }
+  const recent = { missionId: 'lang-2', drawnAt: '2026-09-27T12:00:00' }
+
+  it('지난 기록은 정리하고 새 미션을 더한다', () => {
+    expect(cooldownsAfterDraw([old, recent], getMission('view-1')!, now)).toEqual([recent, { missionId: 'view-1', drawnAt: now.toISOString() }])
+  })
+
+  it('noCooldown 미션은 더하지 않는다', () => {
+    expect(cooldownsAfterDraw([old, recent], getMission('special-8')!, now)).toEqual([recent])
+  })
+})
+
+describe('두 룰렛의 미션 풀', () => {
+  it('일상 49종, 특별한 날 14종(전용 9 + 함께 5)', () => {
+    expect(missionsForMode('daily')).toHaveLength(49)
+    expect(missionsForMode('special')).toHaveLength(14)
+    const both = missionsForMode('special').filter((m) => m.pools!.includes('daily'))
+    expect(both.map((m) => m.id).sort()).toEqual(['creative-5', 'view-2', 'view-3', 'view-6', 'view-7'])
+  })
+
+  it('특별한 날 미션에는 규칙 검사·글자 수·타이머 제약이 없다', () => {
+    for (const m of missionsForMode('special')) {
+      expect([m.id, m.check, m.charLimit, m.timerSeconds, m.noDelete, m.blackout]).toEqual([m.id, ...Array(5).fill(undefined)])
+    }
+  })
+
+  it('특별한 날 양식에는 하루를 길게 쓸 수 있는 필수 칸이 있다', () => {
+    for (const m of missionsForMode('special').filter((x) => x.prompts)) {
+      expect(m.prompts!.some((p) => !p.short && !p.optional)).toBe(true)
+    }
+  })
+
+  it('isSpecialEntry: 뽑은 룰렛 또는 전용 미션으로 판단한다', () => {
+    expect(isSpecialEntry({ missionId: 'view-2' })).toBe(false)
+    expect(isSpecialEntry({ missionId: 'view-2', extraData: { rouletteMode: 'daily' } })).toBe(false)
+    expect(isSpecialEntry({ missionId: 'view-2', extraData: { rouletteMode: 'special' } })).toBe(true)
+    expect(isSpecialEntry({ missionId: 'special-1' })).toBe(true)
+    expect(isSpecialEntry({ missionId: 'no-such' })).toBe(false)
+  })
+
+  it('백지 일기는 곁들임을 하나 뽑는다', () => {
+    expect(new Set(specialTouches).size).toBe(18)
+    expect(specialTouches).toContain(drawExtraData(getMission('special-8')!)?.specialTouch)
+  })
+})
+
+describe('completionBlocker — 양식', () => {
+  const lp = getMission('special-1')!
+  const state = (answers: string[]) => ({ text: '', answers, canvasEmpty: true })
+
+  it('선택 칸은 비어 있어도 완료할 수 있다', () => {
+    expect(completionBlocker(lp, state(['제목', '겉', '속', '']))).toBeNull()
+  })
+
+  it('필수 칸이 비면 필수 칸만 세어 알려 준다', () => {
+    expect(completionBlocker(lp, state(['제목', ' ', '', '']))).toContain('2개')
+    expect(completionBlocker(lp, state(['', '', '', '히든']))).toContain('3개')
+  })
+
+  it('기존 양식은 모든 칸이 필수다', () => {
+    expect(completionBlocker(getMission('form-1')!, state(['a', 'b', '']))).toContain('1개')
   })
 })
 

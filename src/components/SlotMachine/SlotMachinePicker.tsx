@@ -1,14 +1,13 @@
-import { useEffect, useRef } from 'react'
-import { missions, type Mission } from '../../data/missions'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { Mission, RouletteMode } from '../../data/missions'
 import { CATEGORIES, CATEGORY_ORDER } from '../../data/categories'
 
 const ROW = 56
 const VISIBLE = 5
 const CENTER = 2
-const REPEATS = 4
-/** 결과가 멈추는 반복 회차 — 충분히 돌아가 보이도록 뒤쪽 회차에 착지 */
-const TARGET_REPEAT = 2
 const SPIN_MS = 2800
+/** 한 번 돌 때 지나가는 평균 칸 수. 미션이 적은 룰렛은 더 여러 바퀴 돌려 속도감을 맞춘다. */
+const TRAVEL_ROWS = 73.5
 
 /** 같은 카테고리가 몰려 보이지 않게 카테고리를 번갈아 늘어놓는다 */
 function interleave(list: Mission[]): Mission[] {
@@ -20,13 +19,20 @@ function interleave(list: Mission[]): Mission[] {
   return out
 }
 
-const ORDER = interleave(missions)
-const DRUM = Array.from({ length: REPEATS }, () => ORDER).flat()
-/** 대기 중에는 두 번째 회차 첫 칸을 가운데 두어 위아래가 비어 보이지 않게 한다 */
-const IDLE_Y = -(ORDER.length * ROW) + CENTER * ROW
-
-function finalYFor(index: number) {
-  return -((TARGET_REPEAT * ORDER.length + index) * ROW) + CENTER * ROW
+/** 미션 풀 하나로 만든 룰렛 띠와 멈출 위치 */
+function buildReel(pool: Mission[]) {
+  const order = interleave(pool)
+  const len = order.length
+  // 대기 중에는 두 번째 회차 첫 칸을 가운데 두어 위아래가 비어 보이지 않게 한다. 결과 뒤로도 한 회차를 남긴다.
+  const targetRepeat = 1 + Math.max(1, Math.round(TRAVEL_ROWS / len - 0.5))
+  const yOf = (row: number) => (CENTER - row) * ROW
+  return {
+    order,
+    drum: Array.from({ length: targetRepeat + 2 }, () => order).flat(),
+    idleY: yOf(len),
+    landingRow: (index: number) => targetRepeat * len + index,
+    yOf,
+  }
 }
 
 function easeOutQuart(t: number) {
@@ -38,27 +44,38 @@ function prefersReducedMotion() {
 }
 
 interface SlotMachinePickerProps {
+  /** 돌릴 미션 목록. 같은 목록이면 같은 배열을 넘겨야 띠를 다시 만들지 않는다. */
+  pool: Mission[]
+  mode?: RouletteMode
   targetMissionId: string | null
   spinning: boolean
   onSpinComplete: () => void
 }
 
-export default function SlotMachinePicker({ targetMissionId, spinning, onSpinComplete }: SlotMachinePickerProps) {
+export default function SlotMachinePicker({ pool, mode = 'daily', targetMissionId, spinning, onSpinComplete }: SlotMachinePickerProps) {
   const drumRef = useRef<HTMLDivElement>(null)
   const onCompleteRef = useRef(onSpinComplete)
   useEffect(() => {
     onCompleteRef.current = onSpinComplete
   }, [onSpinComplete])
 
-  const targetIndex = targetMissionId ? ORDER.findIndex((m) => m.id === targetMissionId) : -1
-  const landedIndex = !spinning && targetIndex >= 0 ? TARGET_REPEAT * ORDER.length + targetIndex : -1
-  const restingY = !spinning && targetIndex >= 0 ? finalYFor(targetIndex) : IDLE_Y
+  const reel = useMemo(() => buildReel(pool), [pool])
+  const { order, drum, idleY, landingRow, yOf } = reel
+  const targetIndex = targetMissionId ? order.findIndex((m) => m.id === targetMissionId) : -1
+  const landedIndex = !spinning && targetIndex >= 0 ? landingRow(targetIndex) : -1
+  const restingY = landedIndex >= 0 ? yOf(landedIndex) : idleY
+
+  // 회전은 DOM을 직접 움직이므로, 멈춰 있을 때 풀이 바뀌면 위치도 직접 맞춘다
+  useLayoutEffect(() => {
+    if (!spinning && drumRef.current) drumRef.current.style.transform = `translateY(${restingY}px)`
+  }, [spinning, restingY])
 
   useEffect(() => {
     if (!spinning || targetIndex < 0) return
-    const drum = drumRef.current
-    const endY = finalYFor(targetIndex)
-    if (!drum || prefersReducedMotion()) {
+    const el = drumRef.current
+    const { idleY, landingRow, yOf } = reel
+    const endY = yOf(landingRow(targetIndex))
+    if (!el || prefersReducedMotion()) {
       onCompleteRef.current()
       return
     }
@@ -68,13 +85,13 @@ export default function SlotMachinePicker({ targetMissionId, spinning, onSpinCom
     const frame = (ts: number) => {
       if (start === null) start = ts
       const t = Math.min((ts - start) / SPIN_MS, 1)
-      drum.style.transform = `translateY(${IDLE_Y + (endY - IDLE_Y) * easeOutQuart(t)}px)`
+      el.style.transform = `translateY(${idleY + (endY - idleY) * easeOutQuart(t)}px)`
       if (t < 1) raf = requestAnimationFrame(frame)
       else onCompleteRef.current()
     }
     raf = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(raf)
-  }, [spinning, targetIndex])
+  }, [spinning, targetIndex, reel])
 
   return (
     <div
@@ -92,7 +109,7 @@ export default function SlotMachinePicker({ targetMissionId, spinning, onSpinCom
       )}
       {/* 가운데 결과 칸 표시 */}
       <div
-        className="pointer-events-none absolute inset-x-3 z-10 rounded-xl border-2 border-accent"
+        className={`pointer-events-none absolute inset-x-3 z-10 rounded-xl border-2 ${mode === 'special' ? 'border-special' : 'border-accent'}`}
         style={{ top: CENTER * ROW + 4, height: ROW - 8 }}
       />
       <div
@@ -105,7 +122,7 @@ export default function SlotMachinePicker({ targetMissionId, spinning, onSpinCom
       />
 
       <div ref={drumRef} style={{ transform: `translateY(${restingY}px)`, willChange: 'transform' }}>
-        {DRUM.map((mission, i) => {
+        {drum.map((mission, i) => {
           const landed = i === landedIndex
           const meta = CATEGORIES[mission.category]
           return (

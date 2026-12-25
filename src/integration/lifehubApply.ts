@@ -7,8 +7,8 @@
  *   cooldown → saved as today's mission (extras drawn here), cooldown updated, receipt
  * - anything else waits for the owner on the home screen
  */
-import { getMission, type Mission } from '../data/missions'
-import { availableMissions, isCoolingDown } from '../hooks/useCooldown'
+import { getMission, isSpecialOnly, type Mission } from '../data/missions'
+import { availableMissions, cooldownsAfterDraw, isCoolingDown } from '../hooks/useCooldown'
 import { drawExtraData } from '../lib/draw'
 import {
   getCooldownList, getJournal, getTodayMission, saveMissionDraw,
@@ -39,7 +39,7 @@ export function decide(p: Proposal, day: DayState, autoApply: boolean): Decision
   if (p.date > day.today) return { kind: 'wait', reason: 'future' }
   if (day.todayMissionId) return day.todayMissionId === p.missionId ? { kind: 'receipt' } : { kind: 'reject', reason: 'other-mission' }
   if (!mission) return { kind: 'reject', reason: 'unknown-mission' }
-  if (!availableMissions(day.cooldowns, day.now).some((m) => m.id === mission.id)) return { kind: 'wait', reason: 'resting' }
+  if (!availableMissions(day.cooldowns, day.now, 'all').some((m) => m.id === mission.id)) return { kind: 'wait', reason: 'resting' }
   if (p.status !== 'approved') return { kind: 'wait', reason: 'pending' }
   if (p.needsAppReview) return { kind: 'wait', reason: 'review' }
   if (!autoApply) return { kind: 'wait', reason: 'auto-off' }
@@ -55,18 +55,19 @@ export async function readDay(today: string, now = new Date()): Promise<DayState
 
 /** Today's state for the Claude card (resting missions, today's mission). */
 export function dayRefs(day: DayState): RefItem[] {
-  const resting = day.cooldowns.filter((e) => isCoolingDown(e, day.now)).map((e) => e.missionId)
+  // Special-day forms are not in the shared mission list, so their rest is not shared either.
+  const shared = (id: string) => {
+    const mission = getMission(id)
+    return !!mission && !isSpecialOnly(mission)
+  }
+  const resting = day.cooldowns.filter((e) => isCoolingDown(e, day.now) && shared(e.missionId)).map((e) => e.missionId)
   return stateRefs(resting, day.todayMissionId ? { date: day.today, missionId: day.todayMissionId } : null)
 }
 
 /** Makes `mission` today's mission exactly like the app's own draw (extras, cooldown). */
 export async function chooseMission(mission: Mission, day: DayState): Promise<TodayMissionRecord> {
   const record: TodayMissionRecord = { key: 'todayMission', date: day.today, missionId: mission.id, extraData: drawExtraData(mission) }
-  const at = day.now
-  await saveMissionDraw(record, [
-    ...day.cooldowns.filter((e) => e.missionId !== mission.id && isCoolingDown(e, at)),
-    { missionId: mission.id, drawnAt: at.toISOString() },
-  ])
+  await saveMissionDraw(record, cooldownsAfterDraw(day.cooldowns, mission, day.now))
   return record
 }
 

@@ -180,6 +180,15 @@ describe('글자 규칙', () => {
     }
   })
 
+  it('특별한 날 미션도 규격에 맞는 타일이 된다', () => {
+    const special = missions.filter((m) => m.id.startsWith('special-'))
+    for (const m of special) {
+      const manifest = boardManifest({ todayMission: { date: '2026-11-08', missionId: m.id }, journals: [{ id: '2026-11-07', missionId: m.id, status: 'completed' }] }, at(11, 8))
+      expect(validateManifest(manifest, POLICY).errors).toEqual([])
+      expect((manifest.tiles[0].data as { title: string }).title).toBe(m.title)
+    }
+  })
+
   it('이름은 30자 이내', () => {
     for (const t of buildBoardTiles(SAMPLE_STATE, at(11, 8))) expect(t.name.length).toBeLessThanOrEqual(30)
   })

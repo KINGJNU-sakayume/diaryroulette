@@ -99,16 +99,23 @@ export async function setTodayMission(record: TodayMissionRecord): Promise<void>
 
 // A Hub receipt must never outlive either half of a draw. Request success
 // alone does not guarantee that IndexedDB committed the transaction.
-export async function saveMissionDraw(record: TodayMissionRecord, entries: CooldownEntry[]): Promise<void> {
+// `deleteJournalId` drops the draft written for the replaced mission in the same transaction, so a failed
+// switch never loses it.
+export async function saveMissionDraw(
+  record: TodayMissionRecord,
+  entries: CooldownEntry[],
+  { deleteJournalId }: { deleteJournalId?: string } = {},
+): Promise<void> {
   const db = await getDB()
   await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction('missions', 'readwrite')
+    const transaction = db.transaction(deleteJournalId ? ['missions', 'journals'] : 'missions', 'readwrite')
     transaction.oncomplete = () => resolve()
     transaction.onabort = () => reject(transaction.error ?? new Error('미션 저장 실패'))
     const store = transaction.objectStore('missions')
     try {
       store.put(record)
       store.put({ key: 'cooldownList', entries } satisfies CooldownListRecord)
+      if (deleteJournalId) transaction.objectStore('journals').delete(deleteJournalId)
     } catch (error) {
       transaction.abort()
       reject(error)
